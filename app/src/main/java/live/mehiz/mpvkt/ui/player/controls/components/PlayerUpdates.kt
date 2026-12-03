@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -26,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
@@ -46,10 +48,17 @@ fun PlayerUpdate(
   modifier: Modifier = Modifier,
   content: @Composable () -> Unit = {},
 ) {
+  val cutout = WindowInsets.displayCutout
+  val density = LocalDensity.current
+  val layoutDirection = LocalLayoutDirection.current
+  // Reserve the same space on both sides to keep the update centered over the playback controls.
+  val sideInset = maxOf(cutout.getLeft(density, layoutDirection), cutout.getRight(density, layoutDirection))
+  val centeredCutout = cutout.union(WindowInsets(left = sideInset, right = sideInset))
+
   BoxWithConstraints(
     modifier = modifier
       .fillMaxWidth()
-      .windowInsetsPadding(WindowInsets.displayCutout)
+      .windowInsetsPadding(centeredCutout)
       .padding(horizontal = PLAYER_UPDATE_EDGE_MARGIN),
     contentAlignment = Alignment.Center,
   ) {
