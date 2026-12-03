@@ -91,9 +91,7 @@ class MPVView(context: Context, attributes: AttributeSet) : BaseMPVView(context,
       append(",ass=info")
     }
     MPVLib.setOptionString("msg-level", msgLevel)
-    if (subtitlesPreferences.autoLoadExternal.get()) {
-      MPVLib.setOptionString("sub-auto", "fuzzy")
-    }
+    MPVLib.setOptionString("sub-auto", if (subtitlesPreferences.autoLoadExternal.get()) "fuzzy" else "no")
     MPVLib.setPropertyBoolean("keep-open", true)
     MPVLib.setPropertyBoolean("input-default-bindings", true)
 

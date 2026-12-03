@@ -4,10 +4,18 @@ package live.mehiz.mpvkt.ui.player
 import android.content.Context
 import android.net.Uri
 import android.os.ParcelFileDescriptor
+import android.provider.OpenableColumns
 import android.util.Log
 import `is`.xyz.mpv.MPVNode
 import `is`.xyz.mpv.Utils
 import kotlinx.serialization.json.Json
+import live.mehiz.mpvkt.player.MPVLib
+
+internal fun Uri.queryDisplayName(context: Context): String? = runCatching {
+  context.contentResolver.query(this, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+    cursor.takeIf { it.moveToFirst() }?.getString(0)?.takeIf { it.isNotBlank() }
+  }
+}.getOrNull()
 
 internal fun Uri.openContentFd(context: Context): String? = runCatching {
   context.contentResolver.openFileDescriptor(this, "r")?.detachFd()?.let {
@@ -28,6 +36,17 @@ internal fun Uri.resolveUri(context: Context): String? {
 
   if (filepath == null) Log.e(TAG, "unknown scheme: $scheme")
   return filepath
+}
+
+internal fun Uri.addExternalSubtitle(context: Context, flags: String) {
+  val path = resolveUri(context) ?: return
+  // An SAF descriptor has no filename for mpv to use as the track title.
+  val title = if (scheme == "content" && path.startsWith("fd://")) queryDisplayName(context) else null
+  if (title == null) {
+    MPVLib.command("sub-add", path, flags)
+  } else {
+    MPVLib.command("sub-add", path, flags, title)
+  }
 }
 
 internal val videoExtensions = listOf(

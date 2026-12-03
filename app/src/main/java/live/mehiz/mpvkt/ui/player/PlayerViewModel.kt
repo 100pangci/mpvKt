@@ -303,9 +303,7 @@ class PlayerViewModel(
   }
 
   fun addSubtitle(uri: Uri) {
-    val url = uri.toString()
-    val path = if (url.startsWith("content://")) url.toUri().openContentFd(activity) else url
-    MPVLib.command("sub-add", path ?: return, "cached")
+    uri.addExternalSubtitle(activity, "cached")
   }
 
   fun selectSub(id: Int) {
