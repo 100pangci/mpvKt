@@ -302,7 +302,6 @@ class PlayerActivity : AppCompatActivity() {
               // would never load (black screen). Issue the command directly, exactly
               // like onNewIntent does; it is valid in any mpv state.
               MPVLib.command("loadfile", playable)
-              siblingSubPath?.let { MPVLib.command("sub-add", it, "auto") }
             } else {
               // A second intent while playback runs must not tear down the queue:
               // append the new file instead of replacing the current entry.
@@ -361,34 +360,11 @@ class PlayerActivity : AppCompatActivity() {
    * URI (or its directory + file name).
    */
   private fun resolveVideoContextPath(intent: Intent, playablePath: String?): String? {
-    playablePath?.takeUnless { it.startsWith("fd://") }?.let { return it }
-    return intentResolver.realVideoFileFromContentUri(intent.data)?.absolutePath
-      ?: intentResolver.realDirFromContentUri(intent.data)?.let { dir ->
-        intentResolver.getFileName(intent).takeIf { it.isNotBlank() }
-          ?.let { name -> File(dir, name).takeIf { f -> f.isFile } }?.absolutePath
-      }
-      ?: documentStoragePath(intent.data)?.absolutePath
+    playablePath?.takeUnless { it.startsWith("fd://") || it.startsWith("content://") }?.let { return it }
+    val mediaUri = playablePath?.takeIf { it.startsWith("content://") }?.toUri() ?: intentContentUri(intent)
+    return intentResolver.realVideoFileFromContentUri(mediaUri)?.absolutePath
+      ?: intentResolver.documentStoragePath(mediaUri)?.absolutePath
   }
-
-  /**
-   * Syntax-only mapping of a document URI to its shared-storage path, for
-   * the cases the MediaStore DATA column cannot cover (secondary volumes,
-   * files removed from the database). No existence checks on purpose: the
-   * file is unreadable before "All files access" is granted. Only
-   * volume-scoped external-storage documents qualify — provider ids like
-   * "video:123" or "msf:456" are rejected.
-   */
-  private fun documentStoragePath(uri: Uri?): File? =
-    uri?.path
-      ?.takeIf { it.contains("/document/") }
-      ?.substringAfter("/document/")
-      ?.let { documentPath ->
-        val volume = documentPath.substringBefore(':')
-        val relative = documentPath.substringAfter(':', "")
-        relative
-          .takeIf { it.isNotBlank() && STORAGE_VOLUME_ID.matches(volume) }
-          ?.let { File(if (volume == "primary") "/storage/emulated/0" else "/storage/$volume", it) }
-      }
 
   private fun siblingSubtitlePath(videoPath: String?): String? =
     videoPath?.let(::File)?.takeIf { it.isFile }?.let { guessSiblingSubtitle(it) }?.absolutePath
@@ -421,7 +397,7 @@ class PlayerActivity : AppCompatActivity() {
     Log.i(
       TAG,
       "storage prompt check: uri=$key playable=$playable " +
-        "path=${documentStoragePath(mediaUri)?.absolutePath} worth=$worthPrompting",
+        "path=${intentResolver.documentStoragePath(mediaUri)?.absolutePath} worth=$worthPrompting",
     )
     if (worthPrompting) {
       storagePromptMediaUri = key
@@ -535,10 +511,8 @@ class PlayerActivity : AppCompatActivity() {
 
   private fun addSubtitlePaths(subtitles: List<String>, selected: Set<String>) {
     for (subtitlePath in subtitles) {
-      val subtitleFile = subtitlePath.toUri().resolveUri(this) ?: continue
       val flag = if (subtitlePath in selected) "select" else "auto"
-      Log.v(TAG, "Adding subtitles: $subtitleFile")
-      MPVLib.command("sub-add", subtitleFile, flag)
+      subtitlePath.toUri().addExternalSubtitle(this, flag)
     }
   }
 
@@ -1007,17 +981,12 @@ class PlayerActivity : AppCompatActivity() {
     if (currentPlaybackPath != null) {
       // The video path resolved from the content URI is the freshest source;
       // mpv's own path may still be the old fd:// handle.
-      pendingStorageAccessFontRefresh = true
-      viewModel.reloadCurrentFileForStorageAccess(currentVideoRealPath())
+      reloadCurrentFileForStorageAccess()
     } else {
       pendingStorageAccessReload = true
     }
     Log.i(TAG, "storage access granted, reloading to pick up sibling subtitles: $promptedMedia")
   }
-
-  private fun currentVideoRealPath(): String? =
-    intentResolver.realVideoFileFromContentUri(intent.data)?.absolutePath
-      ?: documentStoragePath(intent.data)?.absolutePath
 
   /**
    * The grant arrived while the player was still starting up and had no
@@ -1026,8 +995,14 @@ class PlayerActivity : AppCompatActivity() {
   private fun reloadAfterStorageGrantIfPending() {
     if (!pendingStorageAccessReload) return
     pendingStorageAccessReload = false
+    reloadCurrentFileForStorageAccess()
+  }
+
+  private fun reloadCurrentFileForStorageAccess() {
+    val path = intentResolver.getPlayableUri(intent) ?: return
+    expectedIntentPath = path
     pendingStorageAccessFontRefresh = true
-    viewModel.reloadCurrentFileForStorageAccess(currentVideoRealPath())
+    viewModel.reloadCurrentFileForStorageAccess(path)
   }
 
   private val serviceConnection = object : ServiceConnection {
@@ -1197,7 +1172,7 @@ class PlayerActivity : AppCompatActivity() {
     if (isQueueAdvance) {
       mpvPath?.let(::prepareFontsForQueueAdvance)
     }
-    runStorageFollowUpsAfterFileLoad(mpvPath)
+    runStorageFollowUpsAfterFileLoad(mpvPath, isQueueAdvance)
     setOrientation()
     viewModel.changeVideoAspect(playerPreferences.videoAspect.get())
   }
@@ -1207,36 +1182,38 @@ class PlayerActivity : AppCompatActivity() {
    * reload once a path exists, or run the light font refresh for the file
    * the reload opened (video directory indexed, sibling fonts staged).
    */
-  private fun runStorageFollowUpsAfterFileLoad(mpvPath: String?) {
+  private fun runStorageFollowUpsAfterFileLoad(mpvPath: String?, isQueueAdvance: Boolean) {
     if (pendingStorageAccessReload) {
       reloadAfterStorageGrantIfPending()
-    } else if (pendingStorageAccessFontRefresh && mpvPath != null) {
+      return
+    }
+    if (mpvPath == null) return
+    if (pendingStorageAccessFontRefresh) {
       pendingStorageAccessFontRefresh = false
       prepareFontsForQueueAdvance(mpvPath)
-      scheduleSiblingSubtitleFallback()
+    }
+    if (!isQueueAdvance && !intent.hasExtra(QUEUE_REQUEST_EXTRA) && !intent.hasExtra(QUEUE_EXTRA)) {
+      scheduleSiblingSubtitleFallback(mpvPath, intent)
     }
   }
 
   /**
-   * Nets the case where mpv's own directory scan did not pick up the
-   * sibling subtitle after the grant: once the track list settles, a
-   * readable sidecar that is missing from it gets added explicitly. Selects
-   * it only when no subtitle track is chosen, mirroring mpv's prefer-any-
-   * external behavior.
+   * mpv can only search a directory if its playback path identifies one.
+   * After FILE_LOADED, add a readable sidecar only if mpv missed it.
    */
-  private fun scheduleSiblingSubtitleFallback() {
+  private fun scheduleSiblingSubtitleFallback(mpvPath: String, source: Intent) {
     if (!subtitlesPreferences.autoLoadExternal.get()) return
-    val videoPath = currentVideoRealPath() ?: return
     lifecycleScope.launch {
-      delay(SIBLING_SUBTITLE_FALLBACK_DELAY_MS)
-      val video = File(videoPath)
-      val sibling = guessSiblingSubtitle(video) ?: return@launch
+      val sibling = withContext(Dispatchers.IO) {
+        siblingSubtitlePath(resolveVideoContextPath(source, mpvPath))
+      } ?: return@launch
+      if (MPVLib.getPropertyString("path") != mpvPath) return@launch
       val tracks = MPVLib.getPropertyNode("track-list")?.toObject<List<TrackNode>>(json) ?: return@launch
       val subtitles = tracks.filter { it.isSubtitle }
-      if (subtitles.any { it.externalFilename == sibling.absolutePath }) return@launch
-      val select = subtitles.isEmpty()
-      MPVLib.command("sub-add", sibling.absolutePath, if (select) "select" else "auto")
-      Log.i(TAG, "sibling subtitle fallback: added ${sibling.name} select=$select")
+      if (subtitles.any { it.externalFilename == sibling }) return@launch
+      val select = subtitles.isEmpty() && !restoredTrackState
+      MPVLib.command("sub-add", sibling, if (select) "select" else "auto")
+      Log.i(TAG, "sibling subtitle fallback: added ${File(sibling).name} select=$select")
     }
   }
 
@@ -1610,10 +1587,8 @@ class PlayerActivity : AppCompatActivity() {
     const val REMOTE_PLAY_PATH_EXTRA = "remote-play-path"
 
     /** "primary" or a secondary volume UUID, e.g. "1234-ABCD". */
-    private val STORAGE_VOLUME_ID = Regex("^(primary|[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4})$")
 
     /** Grace period for mpv's own directory scan before the sibling fallback. */
-    private const val SIBLING_SUBTITLE_FALLBACK_DELAY_MS = 600L
 
     @Volatile
     var lastMpvError: String? = null

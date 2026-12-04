@@ -120,6 +120,20 @@ data class TrackNode(
   val isSubtitle = type == "sub"
   val isSelected = selected == true
 
+  internal val displayTitle: String?
+    get() {
+      if (!isSubtitle || externalFilename.isNullOrBlank()) return title
+      if (externalFilename.startsWith("fd://")) {
+        return title?.takeUnless { it == externalFilename.removePrefix("fd://") }
+      }
+      val filename = if ("://" in externalFilename) {
+        PlaylistNode(externalFilename).displayName
+      } else {
+        externalFilename.substringAfterLast('/')
+      }
+      return filename.takeIf { it.isNotBlank() } ?: title
+    }
+
   fun getMetadata(key: String): String? = metadata?.get(key)
   fun hasMetadata(): Boolean = !metadata.isNullOrEmpty()
 }
