@@ -14,7 +14,7 @@
 ## 关于本分支
 
 原版 [mpvKt](https://github.com/abdallahmehiz/mpvKt) 由
-[@abdallahmehiz](https://github.com/abdallahmehiz) 创建。本仓库是独立维护的功能增强分支，升级了 mpv 内核并持续修复问题、添加功能；开发进度见 `dev` 分支。
+[@abdallahmehiz](https://github.com/abdallahmehiz) 创建。本仓库是独立维护的功能增强分支，升级了 mpv 内核并持续修复问题、添加功能；开发进度见 `main` 分支。
 
 本分支目前的亮点：
 
@@ -40,6 +40,7 @@
 - 倍速播放，支持单视频记忆与全局默认
 - 画中画、后台播放、睡眠定时器
 - 跨会话记忆播放位置
+- 浏览并播放 SMB 共享中的文件，内置客户端通过本机 HTTP 流向 mpv 供片
 
 **手势**
 
@@ -52,7 +53,8 @@
 
 - ASS 字体经 fontconfig 原地解析：系统字体、字体文件夹、视频同目录，
   按字体文件内部的家族名匹配——改名不影响识别，不做任何拷贝
-- 自动加载同名外挂字幕
+- 开启外挂字幕自动加载后，内置文件选择器按同目录下的**文件名前缀**匹配。前缀区分大小写，扩展名（`srt`、`ass`、`ssa`、`vtt`、`sub`）不区分。`EP1.mp4` 也会匹配 `EP10.ass`，建议补零命名为 `EP01.mp4`、`EP01.zh.srt`，避免串集。
+- 外挂字幕轨道优先显示可用的文件名，去掉网址查询参数。内嵌轨道保留原有标题。
 - 首选字幕/音轨语言（ISO 代码）
 - 主字幕 + 次字幕，延迟独立可调
 - 完整排版控制：字体、字号、颜色、描边样式、阴影、缩放、位置、ASS/SSA 覆盖
@@ -68,7 +70,7 @@
 **自定义与进阶**
 
 - 应用内直接编辑 `mpv.conf` 与 `input.conf`
-- 自定义按钮可执行任意 Lua 代码
+- [自定义按钮](docs/CUSTOMBUTTONS.rst)可分别设置点按、长按执行的 Lua 代码
 - 详细日志与日志导出，方便反馈问题
 
 ## 预览
@@ -85,8 +87,7 @@
 
 ## 构建
 
-构建工具链（JDK 21、Android SDK、Gradle）会在首次运行时自动装配到 gitignore
-的 `.android-env/` 目录——不污染系统全局环境，也无需安装 Android Studio。
+构建脚本优先复用已有的 Java、Android SDK 和 Gradle 目录，找不到时会在 `.android-env/` 中准备工具。自动装配使用 JDK 21、Android API 36、Build-Tools 36.0.0 和 NDK 28.0.13004108。运行前请检查 `JAVA_HOME`、`ANDROID_HOME`、`ANDROID_SDK_ROOT` 和 `GRADLE_USER_HOME`。脚本会重写 `local.properties`，缺少组件时可能替换所选 SDK 中的工具。需要保留原开发环境时，请使用独立 SDK。
 
 Linux：
 
@@ -100,14 +101,12 @@ Windows：
 build.bat assembleDebug
 ```
 
-后续运行会跳过装配直接构建。APK 输出在 `app/build/outputs/apk/`（分架构与
-universal 多种变体）。Debug 包使用调试签名；Release 包需要通过环境变量提供
-签名密钥信息（见 CI 工作流）。
+APK 输出在 `app/build/outputs/apk/`。`debug` 和 `preview` 均使用调试签名，包名分别带 `.debug` 和 `.preview` 后缀，可与正式版 `live.ywpc05.mpvkt` 并存。本地 `assembleRelease` 生成未签名包，[发布工作流](.github/workflows/release.yml) 在构建后单独签名。
 
 ## 参与贡献
 
 欢迎在 [100pangci/mpvKt](https://github.com/100pangci/mpvKt) 提交 issue 和
-PR。请以 `dev` 分支为目标，提交前先跑一遍
+PR。请以 `main` 分支为目标，提交前先跑一遍
 `./build.sh detekt assembleDebug`（Windows 用对应的 `.bat`）。
 
 ## 致谢
