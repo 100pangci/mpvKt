@@ -17,7 +17,7 @@ This repository is an independently maintained, feature-enhanced fork of
 [mpvKt](https://github.com/abdallahmehiz/mpvKt) by
 [@abdallahmehiz](https://github.com/abdallahmehiz). It builds on the original
 with an upgraded mpv core, ongoing fixes, and additional features. Development
-is tracked on the `dev` branch.
+is tracked on the `main` branch.
 
 Highlights of this fork so far:
 
@@ -49,6 +49,7 @@ Highlights of this fork so far:
 - Playback speed with per-video memory and defaults
 - Picture-in-Picture, background playback, sleep timer
 - Resume playback position across sessions
+- Browse SMB shares and play files using the built-in client, which feeds mpv through a local HTTP stream.
 
 **Gestures**
 
@@ -62,7 +63,8 @@ Highlights of this fork so far:
 - ASS fonts resolved in place via fontconfig: system fonts, your fonts
   folder and the video's own directory, matched by the family names inside
   the font files — rename-safe, nothing is copied
-- Automatic loading of external subtitles with matching names
+- With external subtitle loading enabled, the built-in file picker matches files in the same directory by **case-sensitive prefix**. Extensions (`srt`, `ass`, `ssa`, `vtt`, `sub`) ignore case. `EP1.mp4` can match both `EP1.zh.srt` and `EP10.ass`. Use `EP01.mp4` and `EP01.zh.srt` to keep episode numbers distinct.
+- External subtitle tracks show the filename when available, with URL query strings removed. Embedded tracks retain their titles.
 - Preferred subtitle/audio languages (ISO codes)
 - Primary + secondary subtitles with independent delays
 - Full typography control: font, size, colors, border style, shadow, scale,
@@ -80,7 +82,7 @@ Highlights of this fork so far:
 **Customization & power-user**
 
 - Edit `mpv.conf` and `input.conf` in-app
-- Custom buttons that execute arbitrary Lua code
+- [Custom buttons](docs/CUSTOMBUTTONS.rst) with separate Lua actions for taps and long presses
 - Verbose logging and log export for bug reports
 
 ## Showcase
@@ -98,9 +100,7 @@ Building from source only takes one command (see below).
 
 ## Building
 
-The build toolchain (JDK 21, Android SDK, Gradle) is provisioned automatically
-into the gitignored `.android-env/` directory on first run — nothing is
-installed system-wide and no Android Studio is required.
+The build scripts reuse existing Java, Android SDK and Gradle directories when available. Otherwise they provision tools under `.android-env/`. The scripts check for JDK 21 when provisioning, Android API 36, Build-Tools 36.0.0 and NDK 28.0.13004108. Check `JAVA_HOME`, `ANDROID_HOME`, `ANDROID_SDK_ROOT` and `GRADLE_USER_HOME` before running. Missing components can cause tools to be replaced inside the selected SDK, and the scripts rewrite `local.properties`. Use a dedicated SDK if you need to preserve an existing installation.
 
 Linux:
 
@@ -114,15 +114,12 @@ Windows:
 build.bat assembleDebug
 ```
 
-Subsequent runs skip provisioning and build directly. APKs land in
-`app/build/outputs/apk/` (per-ABI and universal variants). Debug builds are
-signed with the debug key; release builds expect keystore credentials via
-environment variables (see CI workflow).
+APKs land in `app/build/outputs/apk/`. The `debug` and `preview` builds use debug signing and the `.debug` and `.preview` application ID suffixes. They install separately from the `live.ywpc05.mpvkt` release. Local `assembleRelease` builds unsigned APKs. The [release workflow](.github/workflows/release.yml) signs the APKs in a separate step.
 
 ## Contributing
 
 Issues and pull requests are welcome at
-[100pangci/mpvKt](https://github.com/100pangci/mpvKt). Please target the `dev`
+[100pangci/mpvKt](https://github.com/100pangci/mpvKt). Please target the `main`
 branch and run `./build.sh detekt assembleDebug` (or the `.bat` equivalent)
 before submitting.
 

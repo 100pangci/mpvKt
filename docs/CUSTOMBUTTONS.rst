@@ -1,9 +1,11 @@
 CUSTOM BUTTONS
 ==============
 
-Custom buttons provides a way to execute lua code by pressing a button in the player. mpvKt also provides an interface to interact with some parts of the player.
+Custom buttons run Lua code in the player. You can set different actions for a tap and a long press.
 
-The interface is defined in a file placed in the ``scripts`` directory and can be accessed through the ``mpvkt`` table.
+The player loads the bundled ``mpvkt.lua`` module for your buttons. Enter the action directly in the button editor. For example, to skip forward ten seconds and display a message, use::
+
+    mpvkt.seek_by_with_text(10, "+10 s")
 
 Lua interface
 -------------
@@ -27,7 +29,7 @@ Lua interface
     Show the subtitle delay sheet.
 
 ``mpvkt.show_audio_delay()``
-    Show the subtitle delay sheet.
+    Show the audio delay sheet.
 
 ``mpvkt.show_video_filters()``
     Show the video filters sheet.
@@ -35,7 +37,7 @@ Lua interface
 ``mpvkt.set_button_title(text)``
     Change the title for the primary custom button.
 
-``mpvkt.reset_button_title(text)``
+``mpvkt.reset_button_title()``
     Reset the title for the primary custom button.
 
 ``mpvkt.show_button()``
@@ -68,9 +70,9 @@ Lua interface
 ``mpvkt.toggle_software_keyboard()``
     Toggle the visibility of the software keyboard.
 
-Call a custom button from key input or from lua
+Call a custom button from key input or from Lua
 -----------------------------------------------
 
-Custom buttons can be called from key inputs or from other lua scripts, if so desired. This is done through ``script-message`` with the message ``call_button_<id>`` for normal press and ``call_button_<id>_long`` for long press, where ``<id>`` is the id for the button (shown in top right when editing a button).
+Custom buttons can be called from key inputs or from other Lua scripts, if so desired. This is done through ``script-message`` with the message ``call_button_<id>`` for normal press and ``call_button_<id>_long`` for long press, where ``<id>`` is the id for the button (shown in top right when editing a button).
 
-Example: ``a script-message call_button_1`` will call the button of id 1 when ``a`` is pressed, if added to ``input.conf``.
+Example: ``a script-message call_button_1`` will call the button of id 1 when ``a`` is pressed, if added to ``input.conf``. Bind ``b script-message call_button_1_long`` to invoke its long-press action with ``b``.
